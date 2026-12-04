@@ -1,4 +1,4 @@
-const CACHE_NAME = "personal-lottery-defense-v1";
+const CACHE_NAME = "personal-lottery-defense-v2";
 const ASSETS = [
   "./",
   "./index.html",

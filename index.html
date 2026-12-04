@@ -359,11 +359,11 @@
   const GRADES = ["일반", "매직", "레어", "유니크", "에픽", "레전드", "신화"];
   const GRADE_COLORS = ["#cbd5e1", "#38bdf8", "#4ade80", "#c084fc", "#fb923c", "#facc15", "#f43f5e"];
   const UNIT_TEMPLATES = [
-    { name: "해병 (Marine)", atk: 18, range: 110, spd: 1.0, role: "바이오닉" },
-    { name: "추적자 (Stalker)", atk: 24, range: 130, spd: 1.1, role: "프로토스" },
-    { name: "공성전차 (Siege)", atk: 36, range: 165, spd: 0.75, role: "메카닉" },
-    { name: "히드라 (Hydra)", atk: 22, range: 125, spd: 1.2, role: "저그" },
-    { name: "집정관 (Archon)", atk: 44, range: 120, spd: 1.05, role: "히든/고위" }
+    { key: "marine", name: "해병 (Marine)", atk: 18, range: 115, spd: 1.0, role: "바이오닉" },
+    { key: "stalker", name: "추적자 (Stalker)", atk: 24, range: 135, spd: 1.1, role: "프로토스" },
+    { key: "siege", name: "공성전차 (Siege)", atk: 36, range: 165, spd: 0.75, role: "메카닉" },
+    { key: "hydra", name: "히드라 (Hydra)", atk: 22, range: 125, spd: 1.2, role: "저그" },
+    { key: "archon", name: "집정관 (Archon)", atk: 44, range: 125, spd: 1.05, role: "히든/고위" }
   ];
 
   const DIFF_DATA = {
@@ -392,11 +392,13 @@
     enemies: [],
     units: [],
     projectiles: [],
+    beams: [],
     effects: [],
     selectedUnitId: null,
     draggingUnitId: null,
     dragOffset: { x: 0, y: 0 },
-    lastTime: performance.now()
+    lastTime: performance.now(),
+    animTime: 0
   };
 
   let layout = {
@@ -437,10 +439,10 @@
     const innerW = Math.max(140, arenaW - trackW * 2);
     const innerH = Math.max(110, arenaH - trackW * 2);
 
-    const shrineX = innerX + innerW * 0.82;
-    const shrineTopY = innerY + innerH * 0.28;
+    const shrineX = innerX + innerW * 0.80;
+    const shrineTopY = innerY + innerH * 0.27;
     const shrineBotY = innerY + innerH * 0.72;
-    const shrineR = Math.max(22, Math.min(36, Math.min(innerW, innerH) * 0.11));
+    const shrineR = Math.max(24, Math.min(38, Math.min(innerW, innerH) * 0.12));
 
     const midX = arenaX + trackW * 0.5;
     const midY = arenaY + trackW * 0.5;
@@ -484,24 +486,39 @@
   function spawnEnemy() {
     const wp0 = layout.waypoints[0];
     const isFruit = state.round > 40;
-    const fruits = ["파인애플", "수박", "사과", "바나나", "딸기"];
-    const monsters = ["저글링", "바퀴", "맹독충", "추적자", "히드라"];
-    const label = isFruit
-      ? fruits[(state.round + state.spawnRemaining) % fruits.length]
-      : monsters[(state.round + state.spawnRemaining) % monsters.length];
+    const fruitList = [
+      { key: "pineapple", label: "파인애플" },
+      { key: "watermelon", label: "수박" },
+      { key: "apple", label: "사과" },
+      { key: "banana", label: "바나나" },
+      { key: "strawberry", label: "딸기" }
+    ];
+    const monsterList = [
+      { key: "zergling", label: "저글링" },
+      { key: "roach", label: "바퀴" },
+      { key: "baneling", label: "맹독충" },
+      { key: "stalker_e", label: "추적자" },
+      { key: "hydra_e", label: "히드라" }
+    ];
+    const pick = isFruit
+      ? fruitList[(state.round + state.spawnRemaining) % fruitList.length]
+      : monsterList[(state.round + state.spawnRemaining) % monsterList.length];
+
     const hp = Math.round((45 + state.round * 28) * Math.pow(1.035, Math.min(state.round, 120)));
     const diffCfg = DIFF_DATA[state.diff] || DIFF_DATA["Practice"];
     const spd = (52 + Math.min(state.round * 0.45, 75)) * diffCfg.spdMult;
 
     state.enemies.push({
       id: Date.now() + Math.random(),
-      label,
+      key: pick.key,
+      label: pick.label,
       isFruit,
       hp,
       maxHp: hp,
       spd,
       x: wp0.x,
       y: wp0.y,
+      angle: -Math.PI / 2,
       wpIndex: 1,
       slowTimer: 0
     });
@@ -525,11 +542,12 @@
 
     const tpl = UNIT_TEMPLATES[Math.floor(Math.random() * UNIT_TEMPLATES.length)];
     const margin = 24;
-    const x = layout.innerX + margin + Math.random() * Math.max(40, layout.innerW - margin * 2);
+    const x = layout.innerX + margin + Math.random() * Math.max(40, layout.innerW * 0.62);
     const y = layout.innerY + margin + Math.random() * Math.max(40, layout.innerH - margin * 2);
 
     const unit = {
       id: "u_" + Date.now() + "_" + Math.floor(Math.random() * 9999),
+      key: tpl.key,
       name: tpl.name,
       role: tpl.role,
       gradeIdx,
@@ -539,6 +557,8 @@
       spd: tpl.spd,
       x,
       y,
+      angle: Math.PI,
+      recoil: 0,
       cd: 0
     };
     state.units.push(unit);
@@ -584,12 +604,13 @@
   }
 
   function hiddenCombo() {
-    const bio = state.units.find((u) => u.name.includes("Marine"));
-    const prot = state.units.find((u) => u.name.includes("Stalker"));
+    const bio = state.units.find((u) => u.key === "marine");
+    const prot = state.units.find((u) => u.key === "stalker");
     if (bio && prot) {
       state.units = state.units.filter((item) => item.id !== bio.id && item.id !== prot.id);
       const hero = {
         id: "hero_" + Date.now(),
+        key: "hidden_archon",
         name: "차원 집정관 (Hidden)",
         role: "히든 조합",
         gradeIdx: 6,
@@ -599,6 +620,8 @@
         spd: 1.45,
         x: (bio.x + prot.x) * 0.5,
         y: (bio.y + prot.y) * 0.5,
+        angle: Math.PI,
+        recoil: 0,
         cd: 0
       };
       state.units.push(hero);
@@ -679,6 +702,7 @@
   }
 
   function update(dt) {
+    state.animTime += dt;
     if (!state.started) return;
     const step = dt * state.speed;
 
@@ -702,6 +726,7 @@
       const dx = target.x - e.x;
       const dy = target.y - e.y;
       const dist = Math.hypot(dx, dy);
+      if (dist > 0.1) e.angle = Math.atan2(dy, dx);
       if (dist <= curSpd * step) {
         e.x = target.x;
         e.y = target.y;
@@ -713,6 +738,7 @@
     }
 
     for (const u of state.units) {
+      if (u.recoil > 0) u.recoil = Math.max(0, u.recoil - dt * 6);
       u.cd -= step;
       if (u.cd <= 0 && state.enemies.length > 0) {
         let nearest = null;
@@ -725,14 +751,30 @@
           }
         }
         if (nearest) {
+          u.angle = Math.atan2(nearest.y - u.y, nearest.x - u.x);
+          u.recoil = 1.0;
           u.cd = Math.max(0.25, 0.9 / u.spd);
-          state.projectiles.push({
-            x: u.x,
-            y: u.y,
-            target: nearest,
-            dmg: unitAttackDamage(u),
-            color: GRADE_COLORS[u.gradeIdx]
-          });
+
+          if (u.key === "stalker" || u.key === "archon" || u.key === "hidden_archon") {
+            nearest.hp -= unitAttackDamage(u);
+            state.beams.push({
+              x1: u.x + Math.cos(u.angle) * 12,
+              y1: u.y + Math.sin(u.angle) * 12,
+              x2: nearest.x,
+              y2: nearest.y,
+              color: u.key === "stalker" ? "#fbbf24" : "#38bdf8",
+              alpha: 1.0
+            });
+          } else {
+            state.projectiles.push({
+              x: u.x + Math.cos(u.angle) * 14,
+              y: u.y + Math.sin(u.angle) * 14,
+              target: nearest,
+              dmg: unitAttackDamage(u),
+              color: u.key === "siege" ? "#fb923c" : u.key === "hydra" ? "#4ade80" : "#fef08a",
+              size: u.key === "siege" ? 5 : 3.5
+            });
+          }
         }
       }
     }
@@ -745,7 +787,7 @@
       const dx = p.target.x - p.x;
       const dy = p.target.y - p.y;
       const dist = Math.hypot(dx, dy);
-      const spd = 420 * state.speed;
+      const spd = 460 * state.speed;
       if (dist <= spd * dt + 6) {
         p.target.hp -= p.dmg;
         p.done = true;
@@ -755,6 +797,9 @@
       }
     }
     state.projectiles = state.projectiles.filter((p) => !p.done);
+
+    for (const b of state.beams) b.alpha -= dt * 5.5;
+    state.beams = state.beams.filter((b) => b.alpha > 0);
 
     const alive = [];
     for (const e of state.enemies) {
@@ -775,118 +820,437 @@
     updateHud();
   }
 
-  function drawShrine(s, label, sub, coreColor, ringColor) {
+  function drawShrine(s, label, sub, coreColor, ringColor, isCombo) {
     ctx.save();
+    ctx.translate(s.x, s.y);
+
+    // 바닥 그림자
     ctx.beginPath();
-    ctx.arc(s.x, s.y, s.r + 6, 0, Math.PI * 2);
+    ctx.arc(3, 5, s.r + 7, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.38)";
+    ctx.fill();
+
+    // 외곽 기계 링 & 날개 핀
+    const rot = state.animTime * (isCombo ? 0.45 : -0.35);
+    ctx.save();
+    ctx.rotate(rot);
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI * 2 * i) / 6;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.fillStyle = isCombo ? "#1e293b" : "#3f6212";
+      ctx.strokeStyle = ringColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.rect(s.r - 2, -4, 9, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, s.r + 4, 0, Math.PI * 2);
     ctx.strokeStyle = ringColor;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 3;
     ctx.stroke();
 
-    const grad = ctx.createRadialGradient(s.x - 5, s.y - 5, 3, s.x, s.y, s.r);
+    const grad = ctx.createRadialGradient(-4, -4, 2, 0, 0, s.r);
     grad.addColorStop(0, "#ffffff");
     grad.addColorStop(0.45, coreColor);
     grad.addColorStop(1, "#0f172a");
     ctx.beginPath();
-    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.arc(0, 0, s.r - 1, 0, Math.PI * 2);
     ctx.fillStyle = grad;
     ctx.fill();
 
     ctx.fillStyle = "#f8fafc";
     ctx.font = "bold 11px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(label, s.x, s.y + s.r + 14);
-    ctx.fillStyle = "#cbd5e1";
-    ctx.font = "10px sans-serif";
-    ctx.fillText(sub, s.x, s.y + s.r + 26);
+    ctx.shadowColor = "rgba(0,0,0,0.9)";
+    ctx.shadowBlur = 4;
+    ctx.fillText(label, 0, s.r + 16);
+    ctx.fillStyle = "#fde047";
+    ctx.font = "bold 10px sans-serif";
+    ctx.fillText(sub, 0, s.r + 28);
+    ctx.restore();
+  }
+
+  function drawUnitSprite(u, isSel) {
+    const gradeColor = GRADE_COLORS[u.gradeIdx];
+    ctx.save();
+    ctx.translate(u.x, u.y);
+
+    // 선택 링 & 사거리 표시
+    if (isSel) {
+      ctx.beginPath();
+      ctx.arc(0, 0, u.range, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.25)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 17, 9, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = "#4ade80";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // 등급 오라 링
+    ctx.beginPath();
+    ctx.ellipse(0, 9, 14, 7, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
+    ctx.fill();
+    ctx.strokeStyle = gradeColor;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // 유닛 방향 회전 (반동 적용)
+    const kick = -u.recoil * 2.5;
+    ctx.save();
+    ctx.rotate(u.angle);
+    ctx.translate(kick, 0);
+
+    if (u.key === "marine") {
+      // 해병 (C-14 가우스 소총 + 전투복 어깨장갑 + 바이저 헬멧)
+      ctx.fillStyle = "#334155";
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 1.2;
+      // 소총
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(2, 2, 16, 3.5);
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(14, 2.5, 5, 2.5);
+      // 어깨 장갑
+      ctx.fillStyle = "#2563eb";
+      ctx.beginPath();
+      ctx.arc(0, -6, 5.2, 0, Math.PI * 2);
+      ctx.arc(0, 6, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // 흉갑 & 헬멧
+      ctx.fillStyle = "#3b82f6";
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // 바이저
+      ctx.fillStyle = "#facc15";
+      ctx.fillRect(3, -3, 3.5, 6);
+    } else if (u.key === "stalker") {
+      // 추적자 (프로토스 4족 보행 기계 + 황금 장갑 + 푸른 위상 코어)
+      ctx.strokeStyle = "#b45309";
+      ctx.lineWidth = 2.6;
+      const legs = [[-9, -10], [9, -10], [-9, 10], [9, 10]];
+      for (const [lx, ly] of legs) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(lx, ly);
+        ctx.stroke();
+      }
+      // 포신
+      ctx.fillStyle = "#fbbf24";
+      ctx.fillRect(4, -5, 11, 3);
+      ctx.fillRect(4, 2, 11, 3);
+      // 차체
+      ctx.fillStyle = "#d97706";
+      ctx.strokeStyle = "#451a03";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 9, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // 푸른 에너지 코어
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.arc(2, 0, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (u.key === "siege") {
+      // 공성전차 (궤도 장갑 + 붉은 차체 + 굵은 주포)
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(-11, -10, 22, 4.5);
+      ctx.fillRect(-11, 5.5, 22, 4.5);
+      // 차체
+      ctx.fillStyle = "#b91c1c";
+      ctx.strokeStyle = "#450a0a";
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(-9, -7, 18, 14);
+      ctx.strokeRect(-9, -7, 18, 14);
+      // 포탑 & 장포신
+      ctx.fillStyle = "#dc2626";
+      ctx.beginPath();
+      ctx.arc(-1, 0, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(3, -2.5, 16, 5);
+      ctx.strokeRect(3, -2.5, 16, 5);
+    } else if (u.key === "hydra") {
+      // 히드라리스크 (뱀형 꼬리 + 보라/갈색 갑각 + 낫 발톱)
+      ctx.strokeStyle = "#6b21a8";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-12, 3);
+      ctx.quadraticCurveTo(-6, -4, 0, 0);
+      ctx.stroke();
+      // 낫 발톱
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(2, -5);
+      ctx.lineTo(13, -8);
+      ctx.moveTo(2, 5);
+      ctx.lineTo(13, 8);
+      ctx.stroke();
+      // 상체 갑각
+      ctx.fillStyle = "#7e22ce";
+      ctx.strokeStyle = "#3b0764";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.ellipse(1, 0, 8, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // 붉은 눈
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(6, -3, 2.5, 2);
+      ctx.fillRect(6, 1, 2.5, 2);
+    } else {
+      // 집정관 / 차원 집정관 (푸른/보라 플라즈마 구체 + 번개 오라)
+      const isHidden = u.key === "hidden_archon";
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 15);
+      glow.addColorStop(0, "#ffffff");
+      glow.addColorStop(0.5, isHidden ? "#f43f5e" : "#38bdf8");
+      glow.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 15, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = isHidden ? "#fde047" : "#bae6fd";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 12, 5, state.animTime * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 5, 12, -state.animTime * 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+
+    // 강화 수치 & 등급 점 표시 (한글 이름 대신 깔끔한 +강화 배지)
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 10px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`+${u.plus}`, 0, -16);
+    ctx.restore();
+  }
+
+  function drawEnemySprite(e) {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+
+    // 그림자
+    ctx.beginPath();
+    ctx.ellipse(0, 8, 11, 5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.fill();
+
+    ctx.save();
+    ctx.rotate(e.angle);
+
+    if (e.isFruit) {
+      // 41R+ 과일 웨이브 실루엣
+      if (e.key === "pineapple") {
+        ctx.fillStyle = "#f59e0b";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 10, 7.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#22c55e";
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(15, -5);
+        ctx.lineTo(13, 0);
+        ctx.lineTo(15, 5);
+        ctx.closePath();
+        ctx.fill();
+      } else if (e.key === "watermelon") {
+        ctx.fillStyle = "#15803d";
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#86efac";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, 6, -1, 1);
+        ctx.stroke();
+      } else if (e.key === "banana") {
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(-2, 0, 9, -0.9, 0.9);
+        ctx.stroke();
+      } else {
+        // 사과 / 딸기
+        ctx.fillStyle = e.key === "strawberry" ? "#fb7185" : "#ef4444";
+        ctx.beginPath();
+        ctx.arc(0, 0, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#22c55e";
+        ctx.fillRect(6, -3, 4, 6);
+      }
+    } else {
+      // 1~40R 저그/프로토스 몬스터 실루엣
+      if (e.key === "zergling") {
+        // 갈색 저글링 (날카로운 발톱 + 빠른 몸체)
+        ctx.strokeStyle = "#d97706";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(2, -4);
+        ctx.lineTo(11, -7);
+        ctx.moveTo(2, 4);
+        ctx.lineTo(11, 7);
+        ctx.stroke();
+        ctx.fillStyle = "#92400e";
+        ctx.beginPath();
+        ctx.ellipse(-1, 0, 9, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(5, -2, 2, 1.5);
+        ctx.fillRect(5, 0.5, 2, 1.5);
+      } else if (e.key === "baneling") {
+        // 형광 연두 맹독충
+        ctx.fillStyle = "#3f6212";
+        ctx.beginPath();
+        ctx.ellipse(-2, 0, 8, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#84cc16";
+        ctx.beginPath();
+        ctx.arc(-3, 0, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.key === "roach") {
+        // 붉은/갈색 중장갑 바퀴
+        ctx.fillStyle = "#7f1d1d";
+        ctx.strokeStyle = "#fca5a5";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 11, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // 히드라/추적자 몬스터
+        ctx.fillStyle = "#581c87";
+        ctx.strokeStyle = "#e879f9";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.polygon ? ctx.arc(0, 0, 10, 0, Math.PI * 2) : ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+
+    // 빙결 상태 테두리
+    if (e.slowTimer > 0) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // 체력바만 깔끔하게 표시 (글자 제거)
+    const ratio = Math.max(0, Math.min(1, e.hp / e.maxHp));
+    ctx.fillStyle = "rgba(0,0,0,0.75)";
+    ctx.fillRect(-13, -16, 26, 3.5);
+    ctx.fillStyle = "#22c55e";
+    ctx.fillRect(-13, -16, 26 * ratio, 3.5);
+
     ctx.restore();
   }
 
   function render() {
     ctx.clearRect(0, 0, layout.w, layout.h);
 
+    // 외곽 몬스터 이동 트랙 (어두운 석재 타일)
     ctx.fillStyle = "#181d28";
     ctx.fillRect(layout.arenaX, layout.arenaY, layout.arenaW, layout.arenaH);
 
+    // 트랙 바닥 패턴선
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
+    ctx.lineWidth = 1;
+    for (let x = layout.arenaX; x < layout.arenaX + layout.arenaW; x += 28) {
+      ctx.beginPath();
+      ctx.moveTo(x, layout.arenaY);
+      ctx.lineTo(x, layout.arenaY + layout.arenaH);
+      ctx.stroke();
+    }
+
+    // 중앙 밝은 아이보리 석재 성소 바닥
     const stoneGrad = ctx.createLinearGradient(layout.innerX, layout.innerY, layout.innerX + layout.innerW, layout.innerY + layout.innerH);
-    stoneGrad.addColorStop(0, "#dfd8c8");
-    stoneGrad.addColorStop(1, "#c7bea9");
+    stoneGrad.addColorStop(0, "#e2dccd");
+    stoneGrad.addColorStop(1, "#c8bfaa");
     ctx.fillStyle = stoneGrad;
     ctx.fillRect(layout.innerX, layout.innerY, layout.innerW, layout.innerH);
 
-    ctx.strokeStyle = "rgba(120, 108, 86, 0.25)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(layout.innerX + 18, layout.innerY + 18, layout.innerW - 36, layout.innerH - 36);
+    // 고대 석재 문양 장식 (스크린샷 바닥 문양)
+    ctx.strokeStyle = "rgba(115, 102, 78, 0.24)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(layout.innerX + 16, layout.innerY + 16, layout.innerW - 32, layout.innerH - 32);
+    const cx = layout.innerX + layout.innerW * 0.42;
+    const cy = layout.innerY + layout.innerH * 0.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.min(layout.innerW, layout.innerH) * 0.28, 0, Math.PI * 2);
+    ctx.stroke();
 
+    // 분홍빛 레이저 방어선
     ctx.strokeStyle = "#f472b6";
     ctx.lineWidth = 2.5;
     ctx.strokeRect(layout.innerX, layout.innerY, layout.innerW, layout.innerH);
 
-    ctx.strokeStyle = "rgba(239, 68, 68, 0.55)";
+    // 외곽 붉은 경계선
+    ctx.strokeStyle = "rgba(239, 68, 68, 0.6)";
     ctx.lineWidth = 2;
     ctx.strokeRect(layout.arenaX, layout.arenaY, layout.arenaW, layout.arenaH);
 
-    drawShrine(layout.comboShrine, "조합소", "조합법: F3", "#38bdf8", "#facc15");
-    drawShrine(layout.lotteryShrine, "복권 성소", "단축키: F1", "#4ade80", "#facc15");
+    // 우측 상단 조합소(F3) & 우측 하단 복권 성소(F1)
+    drawShrine(layout.comboShrine, "조합소", "조합법: F3", "#38bdf8", "#facc15", true);
+    drawShrine(layout.lotteryShrine, "복권 성소", "단축키: F1", "#4ade80", "#facc15", false);
 
+    // 아군 유닛 실제 모양 렌더링
     for (const u of state.units) {
-      const isSel = u.id === state.selectedUnitId;
-      ctx.save();
-      ctx.beginPath();
-      ctx.ellipse(u.x, u.y + 11, 13, 6, 0, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(0,0,0,0.32)";
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(u.x, u.y, 13, 0, Math.PI * 2);
-      ctx.fillStyle = GRADE_COLORS[u.gradeIdx];
-      ctx.fill();
-      ctx.lineWidth = isSel ? 3 : 1.5;
-      ctx.strokeStyle = isSel ? "#ffffff" : "#0f172a";
-      ctx.stroke();
-
-      ctx.fillStyle = "#0f172a";
-      ctx.font = "bold 10px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(u.name.slice(0, 2), u.x, u.y);
-
-      ctx.fillStyle = "#0f172a";
-      ctx.font = "bold 10px sans-serif";
-      ctx.fillText(`+${u.plus}`, u.x, u.y - 18);
-      ctx.restore();
+      drawUnitSprite(u, u.id === state.selectedUnitId);
     }
 
+    // 적 몬스터 / 과일 실제 모양 렌더링
     for (const e of state.enemies) {
+      drawEnemySprite(e);
+    }
+
+    // 레이저 빔 이펙트
+    for (const b of state.beams) {
       ctx.save();
+      ctx.globalAlpha = Math.max(0, b.alpha);
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(e.x, e.y, 12, 0, Math.PI * 2);
-      ctx.fillStyle = e.isFruit ? "#fb7185" : "#dc2626";
-      ctx.fill();
-      ctx.strokeStyle = "#fef2f2";
-      ctx.lineWidth = 1.5;
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
       ctx.stroke();
-
-      const ratio = Math.max(0, Math.min(1, e.hp / e.maxHp));
-      ctx.fillStyle = "rgba(0,0,0,0.7)";
-      ctx.fillRect(e.x - 14, e.y - 20, 28, 4);
-      ctx.fillStyle = "#22c55e";
-      ctx.fillRect(e.x - 14, e.y - 20, 28 * ratio, 4);
-
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 9px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(e.label.slice(0, 3), e.x, e.y + 22);
       ctx.restore();
     }
 
+    // 투사체 (총알/포탄/산성침)
     for (const p of state.projectiles) {
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, p.size || 3.5, 0, Math.PI * 2);
       ctx.fillStyle = p.color;
       ctx.fill();
     }
 
+    // 필살기 화면 플래시
     for (const fx of state.effects) {
       ctx.fillStyle = fx.type === "freeze"
         ? `rgba(56, 189, 248, ${fx.alpha * 0.35})`
