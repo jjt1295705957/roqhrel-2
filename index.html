@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0f17" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link id="pwa-manifest" rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="icon-512.png" />
+  <link rel="apple-touch-icon" href="icon-512.png" />
+  <title>개인 복권 디펜스 300 (SC2)</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #141b29;
+      --panel-2: #1c263b;
+      --accent: #38bdf8;
+      --gold: #fbbf24;
+      --pink: #f472b6;
+      --red: #ef4444;
+      --green: #22c55e;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: rgba(255, 255, 255, 0.12);
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Malgun Gothic", sans-serif;
+      overflow: hidden;
+    }
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      max-width: 920px;
+      margin: 0 auto;
+      background: var(--bg);
+    }
+    .top-hud {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 8px 10px 6px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      z-index: 10;
+    }
+    .hud-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge.gold { color: var(--gold); border-color: rgba(251, 191, 36, 0.35); }
+    .badge.cyan { color: var(--accent); border-color: rgba(56, 189, 248, 0.35); }
+    .badge.pink { color: var(--pink); border-color: rgba(244, 114, 182, 0.35); }
+    .btn-mini {
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-mini:active { transform: scale(0.96); }
+    .arena-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 180px;
+      background: #101520;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    canvas#gameCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+    .bottom-ui {
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 12px));
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex-shrink: 0;
+      z-index: 10;
+    }
+    .unit-info-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      min-height: 44px;
+    }
+    .unit-title {
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .unit-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .cmd-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .cmd-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 7px 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      cursor: pointer;
+      min-height: 48px;
+      line-height: 1.2;
+    }
+    .cmd-btn:active { transform: scale(0.97); }
+    .cmd-btn .main { font-size: 12px; font-weight: 800; }
+    .cmd-btn .cost { font-size: 10px; color: var(--gold); margin-top: 2px; }
+    .cmd-btn.primary { background: linear-gradient(135deg, #0284c7, #2563eb); border-color: #60a5fa; }
+    .cmd-btn.ult { background: linear-gradient(135deg, #7c2d12, #b91c1c); border-color: #f87171; }
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 9, 15, 0.92);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+      overflow-y: auto;
+    }
+    .overlay.hidden { display: none; }
+    .modal-card {
+      width: 100%;
+      max-width: 680px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .modal-card h2, .modal-card h3 { margin: 0 0 10px; }
+    .start-btn {
+      width: 100%;
+      padding: 14px;
+      border-radius: 10px;
+      border: none;
+      background: linear-gradient(90deg, #f59e0b, #ef4444);
+      color: #fff;
+      font-size: 17px;
+      font-weight: 900;
+      cursor: pointer;
+      margin-top: 12px;
+    }
+    .option-group {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .opt-btn {
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+    .opt-btn.active {
+      border-color: var(--gold);
+      background: rgba(251, 191, 36, 0.16);
+      color: var(--gold);
+    }
+    .guide-section {
+      background: var(--panel-2);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #cbd5e1;
+    }
+    .close-btn {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="top-hud">
+    <div class="hud-row">
+      <span id="hudRound" class="badge pink">ROUND : 1</span>
+      <span id="hudEnemies" class="badge">적: 0</span>
+      <span id="hudLife" class="badge">♥ 20</span>
+      <span id="hudKills" class="badge">킬: 0</span>
+      <button id="btnSpeed" class="btn-mini">1.0x</button>
+    </div>
+    <div class="hud-row">
+      <span id="hudMinerals" class="badge cyan">💎 12</span>
+      <span id="hudGas" class="badge gold">⛽ 4</span>
+      <span id="hudSp" class="badge">SP 0</span>
+      <span id="hudStage" class="badge">난이도 Lv.1 (Practice)</span>
+      <button id="btnGuide" class="btn-mini">도감·설정</button>
+    </div>
+  </header>
+
+  <main class="arena-wrap">
+    <canvas id="gameCanvas"></canvas>
+  </main>
+
+  <section class="bottom-ui">
+    <div class="unit-info-bar">
+      <div>
+        <div id="selTitle" class="unit-title">자유형 전장 대기 중</div>
+        <div id="selDesc" class="unit-sub">유닛을 뽑아 드래그로 원하는 위치에 배치하세요. (F1 복권성소 / F3 조합소 클릭 가능)</div>
+      </div>
+      <button id="btnSell" class="btn-mini" style="color:#fca5a5;">판매</button>
+    </div>
+    <div class="cmd-grid">
+      <button id="cmdDraw" class="cmd-btn primary">
+        <span class="main">복권 뽑기 (F1)</span>
+        <span id="costDraw" class="cost">💎 2</span>
+      </button>
+      <button id="cmdReset" class="cmd-btn">
+        <span class="main">등급 재설정</span>
+        <span id="costReset" class="cost">⛽ 1</span>
+      </button>
+      <button id="cmdUpgrade" class="cmd-btn">
+        <span class="main">유닛 강화</span>
+        <span id="costUpgrade" class="cost">💎 3</span>
+      </button>
+      <button id="cmdMerge" class="cmd-btn">
+        <span class="main">동급 합성</span>
+        <span class="cost">동일 2기 → 상위</span>
+      </button>
+      <button id="cmdCombo" class="cmd-btn">
+        <span class="main">히든 조합 (F3)</span>
+        <span class="cost">조합식 소환</span>
+      </button>
+      <button id="cmdUlt1" class="cmd-btn ult">
+        <span class="main">하급 전격</span>
+        <span class="cost">⛽ 5</span>
+      </button>
+      <button id="cmdUlt2" class="cmd-btn ult">
+        <span class="main">중급 빙결</span>
+        <span class="cost">⛽ 10</span>
+      </button>
+      <button id="cmdUlt3" class="cmd-btn ult">
+        <span class="main">상급 핵폭격</span>
+        <span class="cost">⛽ 20</span>
+      </button>
+    </div>
+  </section>
+</div>
+
+<div id="startModal" class="overlay">
+  <div class="modal-card">
+    <h2>개인 복권 디펜스 300 (SC2)</h2>
+    <p style="font-size:12px; color:var(--muted); margin:0 0 12px;">
+      외곽 트랙을 따라 몰려오는 몬스터(1~40R)와 과일 웨이브(41~300R)를 막아내세요. 석재 바닥 안쪽 어디든 자유롭게 배치할 수 있습니다.
+    </p>
+    <div style="font-size:12px; font-weight:700; margin-bottom:6px;">게임 모드</div>
+    <div id="modeOptions" class="option-group">
+      <button class="opt-btn active" data-mode="classic">클래식 (40R)</button>
+      <button class="opt-btn" data-mode="eternal">이터널 (45R+)</button>
+      <button class="opt-btn" data-mode="rush">러쉬 (HY+DT)</button>
+      <button class="opt-btn" data-mode="tower">도전의 탑</button>
+    </div>
+    <div style="font-size:12px; font-weight:700; margin-bottom:6px;">난이도 (1~300 스케일링)</div>
+    <div id="diffOptions" class="option-group">
+      <button class="opt-btn active" data-diff="Practice">Practice</button>
+      <button class="opt-btn" data-diff="Normal">Normal</button>
+      <button class="opt-btn" data-diff="Hard">Hard</button>
+      <button class="opt-btn" data-diff="Hell">Hell</button>
+      <button class="opt-btn" data-diff="Impossible">Impossible</button>
+      <button class="opt-btn" data-diff="Hall Of Fame">Hall Of Fame</button>
+    </div>
+    <button id="btnStartGame" class="start-btn">▶ 게임 시작</button>
+  </div>
+</div>
+
+<div id="guideModal" class="overlay hidden">
+  <div class="modal-card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h3 style="margin:0;">시스템 도감 & 조합 가이드</h3>
+      <button id="btnCloseGuide" class="close-btn">닫기</button>
+    </div>
+    <div class="guide-section">
+      <strong>1. 소개 & 라운드 규칙</strong><br/>
+      1~40라운드는 일반/보스 몬스터, 41라운드 이후 무한 모드는 파인애플·수박·사과·바나나·딸기 등 과일 웨이브가 등장합니다. 151R(192마리+), 201R(294마리+), 251R(416마리+) 구간별로 적 물량이 증가합니다.
+    </div>
+    <div class="guide-section">
+      <strong>2. 난이도 · 고행 · 타이틀 · 더제로 승단</strong><br/>
+      Practice부터 Hall Of Fame까지 난이도별 피해량·이속·버프 확률·룰렛 보상이 달라집니다. 40라운드 이후 고행(1~17(M), Legend S/SS/SSS) 및 타이틀·더제로 승단으로 XP5, 크리티컬, 다중 크리, 룬 각성(ⓐ~ⓔ)을 강화합니다.
+    </div>
+    <div class="guide-section">
+      <strong>3. 히든 조합 & 성소 필살기</strong><br/>
+      동일 등급 2기를 합성해 등급을 올리거나, 보유 유닛 조합 조건을 달성해 <strong>히든 영웅</strong>을 소환할 수 있습니다. 우측 상단 <strong>조합소(F3)</strong>와 우측 하단 <strong>복권 성소(F1)</strong>를 직접 눌러도 조작할 수 있습니다.
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const GRADES = ["일반", "매직", "레어", "유니크", "에픽", "레전드", "신화"];
+  const GRADE_COLORS = ["#cbd5e1", "#38bdf8", "#4ade80", "#c084fc", "#fb923c", "#facc15", "#f43f5e"];
+  const UNIT_TEMPLATES = [
+    { name: "해병 (Marine)", atk: 18, range: 110, spd: 1.0, role: "바이오닉" },
+    { name: "추적자 (Stalker)", atk: 24, range: 130, spd: 1.1, role: "프로토스" },
+    { name: "공성전차 (Siege)", atk: 36, range: 165, spd: 0.75, role: "메카닉" },
+    { name: "히드라 (Hydra)", atk: 22, range: 125, spd: 1.2, role: "저그" },
+    { name: "집정관 (Archon)", atk: 44, range: 120, spd: 1.05, role: "히든/고위" }
+  ];
+
+  const DIFF_DATA = {
+    "Practice": { dmgMult: 1.5, spdMult: 1.0, spGain: 25 },
+    "Normal": { dmgMult: 1.0, spdMult: 1.0, spGain: 40 },
+    "Hard": { dmgMult: 0.85, spdMult: 1.1, spGain: 55 },
+    "Hell": { dmgMult: 0.65, spdMult: 1.25, spGain: 75 },
+    "Impossible": { dmgMult: 0.35, spdMult: 1.4, spGain: 100 },
+    "Hall Of Fame": { dmgMult: 0.2, spdMult: 1.55, spGain: 150 }
+  };
+
+  const state = {
+    started: false,
+    mode: "classic",
+    diff: "Practice",
+    round: 1,
+    maxRound: 300,
+    life: 20,
+    minerals: 12,
+    gas: 4,
+    sp: 0,
+    kills: 0,
+    speed: 1.0,
+    spawnRemaining: 0,
+    spawnTimer: 0,
+    enemies: [],
+    units: [],
+    projectiles: [],
+    effects: [],
+    selectedUnitId: null,
+    draggingUnitId: null,
+    dragOffset: { x: 0, y: 0 },
+    lastTime: performance.now()
+  };
+
+  let layout = {
+    w: 800,
+    h: 500,
+    arenaX: 40,
+    arenaY: 36,
+    arenaW: 720,
+    arenaH: 428,
+    innerX: 84,
+    innerY: 72,
+    innerW: 632,
+    innerH: 356,
+    comboShrine: { x: 640, y: 125, r: 34 },
+    lotteryShrine: { x: 640, y: 275, r: 34 },
+    waypoints: []
+  };
+
+  function resizeCanvas() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(200, Math.floor(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const w = rect.width;
+    const h = rect.height;
+    const padX = Math.max(12, w * 0.025);
+    const padY = Math.max(10, h * 0.03);
+    const arenaX = padX;
+    const arenaY = padY;
+    const arenaW = w - padX * 2;
+    const arenaH = h - padY * 2;
+
+    const trackW = Math.max(26, Math.min(44, arenaW * 0.065));
+    const innerX = arenaX + trackW;
+    const innerY = arenaY + trackW;
+    const innerW = Math.max(140, arenaW - trackW * 2);
+    const innerH = Math.max(110, arenaH - trackW * 2);
+
+    const shrineX = innerX + innerW * 0.82;
+    const shrineTopY = innerY + innerH * 0.28;
+    const shrineBotY = innerY + innerH * 0.72;
+    const shrineR = Math.max(22, Math.min(36, Math.min(innerW, innerH) * 0.11));
+
+    const midX = arenaX + trackW * 0.5;
+    const midY = arenaY + trackW * 0.5;
+    const rMidX = arenaX + arenaW - trackW * 0.5;
+    const rMidY = arenaY + arenaH - trackW * 0.5;
+
+    layout = {
+      w, h, arenaX, arenaY, arenaW, arenaH,
+      innerX, innerY, innerW, innerH,
+      comboShrine: { x: shrineX, y: shrineTopY, r: shrineR },
+      lotteryShrine: { x: shrineX, y: shrineBotY, r: shrineR },
+      waypoints: [
+        { x: midX, y: rMidY },
+        { x: midX, y: midY },
+        { x: rMidX, y: midY },
+        { x: rMidX, y: rMidY }
+      ]
+    };
+
+    for (const u of state.units) {
+      u.x = Math.max(innerX + 18, Math.min(innerX + innerW - 18, u.x));
+      u.y = Math.max(innerY + 18, Math.min(innerY + innerH - 18, u.y));
+    }
+  }
+
+  function calcRoundSpawnCount(r) {
+    if (r <= 40) return 30;
+    if (r <= 150) return 50 + Math.floor((r - 41) / 10) * 10;
+    if (r <= 200) return 192 + (r - 151) * 12;
+    if (r <= 250) return 294 + (r - 201) * 14;
+    return 416 + (r - 251) * 16;
+  }
+
+  function startRound(r) {
+    state.round = Math.min(state.maxRound, Math.max(1, r));
+    state.spawnRemaining = calcRoundSpawnCount(state.round);
+    state.spawnTimer = 0.2;
+    updateHud();
+  }
+
+  function spawnEnemy() {
+    const wp0 = layout.waypoints[0];
+    const isFruit = state.round > 40;
+    const fruits = ["파인애플", "수박", "사과", "바나나", "딸기"];
+    const monsters = ["저글링", "바퀴", "맹독충", "추적자", "히드라"];
+    const label = isFruit
+      ? fruits[(state.round + state.spawnRemaining) % fruits.length]
+      : monsters[(state.round + state.spawnRemaining) % monsters.length];
+    const hp = Math.round((45 + state.round * 28) * Math.pow(1.035, Math.min(state.round, 120)));
+    const diffCfg = DIFF_DATA[state.diff] || DIFF_DATA["Practice"];
+    const spd = (52 + Math.min(state.round * 0.45, 75)) * diffCfg.spdMult;
+
+    state.enemies.push({
+      id: Date.now() + Math.random(),
+      label,
+      isFruit,
+      hp,
+      maxHp: hp,
+      spd,
+      x: wp0.x,
+      y: wp0.y,
+      wpIndex: 1,
+      slowTimer: 0
+    });
+  }
+
+  function drawLottery() {
+    const cost = 2;
+    if (state.minerals < cost) {
+      setInfo("광물이 부족합니다", "복권 뽑기에 💎 2 광물이 필요합니다.");
+      return;
+    }
+    state.minerals -= cost;
+
+    const gradeRoll = Math.random();
+    let gradeIdx = 0;
+    if (gradeRoll > 0.992) gradeIdx = 5;
+    else if (gradeRoll > 0.96) gradeIdx = 4;
+    else if (gradeRoll > 0.88) gradeIdx = 3;
+    else if (gradeRoll > 0.70) gradeIdx = 2;
+    else if (gradeRoll > 0.42) gradeIdx = 1;
+
+    const tpl = UNIT_TEMPLATES[Math.floor(Math.random() * UNIT_TEMPLATES.length)];
+    const margin = 24;
+    const x = layout.innerX + margin + Math.random() * Math.max(40, layout.innerW - margin * 2);
+    const y = layout.innerY + margin + Math.random() * Math.max(40, layout.innerH - margin * 2);
+
+    const unit = {
+      id: "u_" + Date.now() + "_" + Math.floor(Math.random() * 9999),
+      name: tpl.name,
+      role: tpl.role,
+      gradeIdx,
+      plus: 0,
+      baseAtk: tpl.atk,
+      range: tpl.range,
+      spd: tpl.spd,
+      x,
+      y,
+      cd: 0
+    };
+    state.units.push(unit);
+    state.selectedUnitId = unit.id;
+    setInfo(`${GRADES[gradeIdx]} ${unit.name} 소환!`, "드래그해서 원하는 위치에 자유 배치하세요.");
+    updateHud();
+  }
+
+  function resetGrade() {
+    const u = getSelectedUnit();
+    if (!u) return setInfo("유닛을 먼저 선택하세요", "전장에서 유닛을 터치해 선택할 수 있습니다.");
+    if (state.gas < 1) return setInfo("가스가 부족합니다", "등급 재설정에 ⛽ 1 가스가 필요합니다.");
+    state.gas -= 1;
+    const nextIdx = Math.min(GRADES.length - 1, Math.floor(Math.random() * 5));
+    u.gradeIdx = nextIdx;
+    setInfo(`등급 재설정 → ${GRADES[u.gradeIdx]}`, `${u.name} 등급이 변경되었습니다.`);
+    updateHud();
+  }
+
+  function upgradeUnit() {
+    const u = getSelectedUnit();
+    if (!u) return setInfo("유닛을 먼저 선택하세요", "강화할 유닛을 선택하세요.");
+    const cost = 3 + u.plus * 2;
+    if (state.minerals < cost) return setInfo("광물이 부족합니다", `강화에 💎 ${cost} 광물이 필요합니다.`);
+    state.minerals -= cost;
+    u.plus += 1;
+    setInfo(`${u.name} +${u.plus} 강화 성공!`, `공격력이 상승했습니다.`);
+    updateHud();
+  }
+
+  function mergeSameGrade() {
+    const u = getSelectedUnit();
+    if (!u) return setInfo("유닛을 선택하세요", "동일 등급 유닛 2기가 있으면 상위 등급으로 합성됩니다.");
+    const mate = state.units.find(
+      (other) => other.id !== u.id && other.gradeIdx === u.gradeIdx && other.gradeIdx < GRADES.length - 1
+    );
+    if (!mate) return setInfo("합성 재료 부족", `같은 [${GRADES[u.gradeIdx]}] 등급 유닛이 1기 더 필요합니다.`);
+    state.units = state.units.filter((item) => item.id !== mate.id);
+    u.gradeIdx += 1;
+    u.plus = Math.max(u.plus, mate.plus);
+    setInfo(`동급 합성 성공! → ${GRADES[u.gradeIdx]}`, `${u.name}이(가) 상위 등급으로 진화했습니다.`);
+    updateHud();
+  }
+
+  function hiddenCombo() {
+    const bio = state.units.find((u) => u.name.includes("Marine"));
+    const prot = state.units.find((u) => u.name.includes("Stalker"));
+    if (bio && prot) {
+      state.units = state.units.filter((item) => item.id !== bio.id && item.id !== prot.id);
+      const hero = {
+        id: "hero_" + Date.now(),
+        name: "차원 집정관 (Hidden)",
+        role: "히든 조합",
+        gradeIdx: 6,
+        plus: 2,
+        baseAtk: 95,
+        range: 175,
+        spd: 1.45,
+        x: (bio.x + prot.x) * 0.5,
+        y: (bio.y + prot.y) * 0.5,
+        cd: 0
+      };
+      state.units.push(hero);
+      state.selectedUnitId = hero.id;
+      setInfo("★ 히든 조합 성공! 차원 집정관 소환 ★", "해병 + 추적자 조합으로 신화급 히든 유닛이 탄생했습니다.");
+    } else {
+      setInfo("히든 조합식 (F3)", "해병 + 추적자 보유 시 [차원 집정관] 소환 가능! (현재 보유 유닛 " + state.units.length + "기)");
+    }
+    updateHud();
+  }
+
+  function useUltimate(tier) {
+    const costs = [0, 5, 10, 20];
+    const cost = costs[tier];
+    if (state.gas < cost) return setInfo("가스가 부족합니다", `필살기에 ⛽ ${cost} 가스가 필요합니다.`);
+    state.gas -= cost;
+
+    if (tier === 1) {
+      for (const e of state.enemies) e.hp -= 120 + state.round * 25;
+      state.effects.push({ type: "bolt", alpha: 1 });
+      setInfo("⚡ 하급 전격 발동!", "모든 적에게 광역 전격 피해를 입혔습니다.");
+    } else if (tier === 2) {
+      for (const e of state.enemies) {
+        e.slowTimer = 4.0;
+        e.hp -= 180 + state.round * 35;
+      }
+      state.effects.push({ type: "freeze", alpha: 1 });
+      setInfo("❄️ 중급 빙결 발동!", "모든 적의 이동속도를 크게 늦추고 피해를 입혔습니다.");
+    } else {
+      for (const e of state.enemies) e.hp -= 420 + state.round * 90;
+      state.effects.push({ type: "nuke", alpha: 1 });
+      setInfo("☢️ 상급 핵폭격 발동!", "전장 전체에 초강력 폭격 피해를 가했습니다.");
+    }
+    updateHud();
+  }
+
+  function sellSelected() {
+    const u = getSelectedUnit();
+    if (!u) return;
+    state.units = state.units.filter((item) => item.id !== u.id);
+    state.minerals += 1 + u.gradeIdx;
+    state.selectedUnitId = state.units[0] ? state.units[0].id : null;
+    setInfo("유닛 판매 완료", `광물 +${1 + u.gradeIdx} 획득`);
+    updateHud();
+  }
+
+  function getSelectedUnit() {
+    return state.units.find((u) => u.id === state.selectedUnitId) || null;
+  }
+
+  function unitAttackDamage(u) {
+    const gradeMult = 1 + u.gradeIdx * 0.55;
+    const plusMult = 1 + u.plus * 0.25;
+    const diffCfg = DIFF_DATA[state.diff] || DIFF_DATA["Practice"];
+    return u.baseAtk * gradeMult * plusMult * diffCfg.dmgMult;
+  }
+
+  function setInfo(title, sub) {
+    document.getElementById("selTitle").textContent = title;
+    document.getElementById("selDesc").textContent = sub;
+  }
+
+  function updateHud() {
+    document.getElementById("hudRound").textContent = `ROUND : ${state.round}`;
+    document.getElementById("hudEnemies").textContent = `적: ${state.enemies.length + state.spawnRemaining}`;
+    document.getElementById("hudLife").textContent = `♥ ${state.life}`;
+    document.getElementById("hudKills").textContent = `킬: ${state.kills}`;
+    document.getElementById("hudMinerals").textContent = `💎 ${state.minerals}`;
+    document.getElementById("hudGas").textContent = `⛽ ${state.gas}`;
+    document.getElementById("hudSp").textContent = `SP ${state.sp}`;
+    document.getElementById("hudStage").textContent = `${state.diff} · ${state.mode.toUpperCase()}`;
+
+    const u = getSelectedUnit();
+    if (u) {
+      document.getElementById("selTitle").textContent = `[${GRADES[u.gradeIdx]}] ${u.name} +${u.plus}`;
+      document.getElementById("selDesc").textContent = `공격력 ${Math.round(unitAttackDamage(u))} · 사거리 ${u.range} · 자유 이동 가능`;
+    }
+  }
+
+  function update(dt) {
+    if (!state.started) return;
+    const step = dt * state.speed;
+
+    if (state.spawnRemaining > 0) {
+      state.spawnTimer -= step;
+      if (state.spawnTimer <= 0) {
+        spawnEnemy();
+        state.spawnRemaining -= 1;
+        state.spawnTimer = Math.max(0.18, 0.75 - state.round * 0.002);
+      }
+    } else if (state.enemies.length === 0) {
+      state.minerals += 3;
+      state.gas += 1;
+      startRound(state.round + 1);
+    }
+
+    for (const e of state.enemies) {
+      if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - step);
+      const curSpd = e.spd * (e.slowTimer > 0 ? 0.35 : 1.0);
+      const target = layout.waypoints[e.wpIndex % layout.waypoints.length];
+      const dx = target.x - e.x;
+      const dy = target.y - e.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= curSpd * step) {
+        e.x = target.x;
+        e.y = target.y;
+        e.wpIndex = (e.wpIndex + 1) % layout.waypoints.length;
+      } else if (dist > 0) {
+        e.x += (dx / dist) * curSpd * step;
+        e.y += (dy / dist) * curSpd * step;
+      }
+    }
+
+    for (const u of state.units) {
+      u.cd -= step;
+      if (u.cd <= 0 && state.enemies.length > 0) {
+        let nearest = null;
+        let bestD = Infinity;
+        for (const e of state.enemies) {
+          const d = Math.hypot(e.x - u.x, e.y - u.y);
+          if (d <= u.range && d < bestD) {
+            bestD = d;
+            nearest = e;
+          }
+        }
+        if (nearest) {
+          u.cd = Math.max(0.25, 0.9 / u.spd);
+          state.projectiles.push({
+            x: u.x,
+            y: u.y,
+            target: nearest,
+            dmg: unitAttackDamage(u),
+            color: GRADE_COLORS[u.gradeIdx]
+          });
+        }
+      }
+    }
+
+    for (const p of state.projectiles) {
+      if (!p.target || p.target.hp <= 0) {
+        p.done = true;
+        continue;
+      }
+      const dx = p.target.x - p.x;
+      const dy = p.target.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      const spd = 420 * state.speed;
+      if (dist <= spd * dt + 6) {
+        p.target.hp -= p.dmg;
+        p.done = true;
+      } else if (dist > 0) {
+        p.x += (dx / dist) * spd * dt;
+        p.y += (dy / dist) * spd * dt;
+      }
+    }
+    state.projectiles = state.projectiles.filter((p) => !p.done);
+
+    const alive = [];
+    for (const e of state.enemies) {
+      if (e.hp <= 0) {
+        state.kills += 1;
+        const diffCfg = DIFF_DATA[state.diff] || DIFF_DATA["Practice"];
+        state.sp += diffCfg.spGain;
+        if (state.kills % 15 === 0) state.minerals += 1;
+        if (state.kills % 45 === 0) state.gas += 1;
+      } else {
+        alive.push(e);
+      }
+    }
+    state.enemies = alive;
+
+    for (const fx of state.effects) fx.alpha -= dt * 1.8;
+    state.effects = state.effects.filter((fx) => fx.alpha > 0);
+    updateHud();
+  }
+
+  function drawShrine(s, label, sub, coreColor, ringColor) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r + 6, 0, Math.PI * 2);
+    ctx.strokeStyle = ringColor;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    const grad = ctx.createRadialGradient(s.x - 5, s.y - 5, 3, s.x, s.y, s.r);
+    grad.addColorStop(0, "#ffffff");
+    grad.addColorStop(0.45, coreColor);
+    grad.addColorStop(1, "#0f172a");
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(label, s.x, s.y + s.r + 14);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "10px sans-serif";
+    ctx.fillText(sub, s.x, s.y + s.r + 26);
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, layout.w, layout.h);
+
+    ctx.fillStyle = "#181d28";
+    ctx.fillRect(layout.arenaX, layout.arenaY, layout.arenaW, layout.arenaH);
+
+    const stoneGrad = ctx.createLinearGradient(layout.innerX, layout.innerY, layout.innerX + layout.innerW, layout.innerY + layout.innerH);
+    stoneGrad.addColorStop(0, "#dfd8c8");
+    stoneGrad.addColorStop(1, "#c7bea9");
+    ctx.fillStyle = stoneGrad;
+    ctx.fillRect(layout.innerX, layout.innerY, layout.innerW, layout.innerH);
+
+    ctx.strokeStyle = "rgba(120, 108, 86, 0.25)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(layout.innerX + 18, layout.innerY + 18, layout.innerW - 36, layout.innerH - 36);
+
+    ctx.strokeStyle = "#f472b6";
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(layout.innerX, layout.innerY, layout.innerW, layout.innerH);
+
+    ctx.strokeStyle = "rgba(239, 68, 68, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(layout.arenaX, layout.arenaY, layout.arenaW, layout.arenaH);
+
+    drawShrine(layout.comboShrine, "조합소", "조합법: F3", "#38bdf8", "#facc15");
+    drawShrine(layout.lotteryShrine, "복권 성소", "단축키: F1", "#4ade80", "#facc15");
+
+    for (const u of state.units) {
+      const isSel = u.id === state.selectedUnitId;
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(u.x, u.y + 11, 13, 6, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(0,0,0,0.32)";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(u.x, u.y, 13, 0, Math.PI * 2);
+      ctx.fillStyle = GRADE_COLORS[u.gradeIdx];
+      ctx.fill();
+      ctx.lineWidth = isSel ? 3 : 1.5;
+      ctx.strokeStyle = isSel ? "#ffffff" : "#0f172a";
+      ctx.stroke();
+
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(u.name.slice(0, 2), u.x, u.y);
+
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "bold 10px sans-serif";
+      ctx.fillText(`+${u.plus}`, u.x, u.y - 18);
+      ctx.restore();
+    }
+
+    for (const e of state.enemies) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, 12, 0, Math.PI * 2);
+      ctx.fillStyle = e.isFruit ? "#fb7185" : "#dc2626";
+      ctx.fill();
+      ctx.strokeStyle = "#fef2f2";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      const ratio = Math.max(0, Math.min(1, e.hp / e.maxHp));
+      ctx.fillStyle = "rgba(0,0,0,0.7)";
+      ctx.fillRect(e.x - 14, e.y - 20, 28, 4);
+      ctx.fillStyle = "#22c55e";
+      ctx.fillRect(e.x - 14, e.y - 20, 28 * ratio, 4);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 9px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(e.label.slice(0, 3), e.x, e.y + 22);
+      ctx.restore();
+    }
+
+    for (const p of state.projectiles) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = p.color;
+      ctx.fill();
+    }
+
+    for (const fx of state.effects) {
+      ctx.fillStyle = fx.type === "freeze"
+        ? `rgba(56, 189, 248, ${fx.alpha * 0.35})`
+        : fx.type === "bolt"
+        ? `rgba(250, 204, 21, ${fx.alpha * 0.35})`
+        : `rgba(239, 68, 68, ${fx.alpha * 0.45})`;
+      ctx.fillRect(layout.arenaX, layout.arenaY, layout.arenaW, layout.arenaH);
+    }
+  }
+
+  function getPointerPos(evt) {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+    const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    const pos = getPointerPos(e);
+    for (let i = state.units.length - 1; i >= 0; i--) {
+      const u = state.units[i];
+      if (Math.hypot(pos.x - u.x, pos.y - u.y) <= 18) {
+        state.selectedUnitId = u.id;
+        state.draggingUnitId = u.id;
+        state.dragOffset = { x: pos.x - u.x, y: pos.y - u.y };
+        updateHud();
+        return;
+      }
+    }
+    if (Math.hypot(pos.x - layout.lotteryShrine.x, pos.y - layout.lotteryShrine.y) <= layout.lotteryShrine.r + 8) {
+      drawLottery();
+      return;
+    }
+    if (Math.hypot(pos.x - layout.comboShrine.x, pos.y - layout.comboShrine.y) <= layout.comboShrine.r + 8) {
+      hiddenCombo();
+      return;
+    }
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!state.draggingUnitId) return;
+    const u = state.units.find((item) => item.id === state.draggingUnitId);
+    if (!u) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left - state.dragOffset.x;
+    const py = e.clientY - rect.top - state.dragOffset.y;
+    u.x = Math.max(layout.innerX + 16, Math.min(layout.innerX + layout.innerW - 16, px));
+    u.y = Math.max(layout.innerY + 16, Math.min(layout.innerY + layout.innerH - 16, py));
+    updateHud();
+  });
+
+  window.addEventListener("pointerup", () => {
+    state.draggingUnitId = null;
+  });
+
+  document.querySelectorAll("#modeOptions .opt-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#modeOptions .opt-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.mode = btn.dataset.mode;
+    });
+  });
+
+  document.querySelectorAll("#diffOptions .opt-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#diffOptions .opt-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.diff = btn.dataset.diff;
+    });
+  });
+
+  document.getElementById("btnStartGame").addEventListener("click", () => {
+    document.getElementById("startModal").classList.add("hidden");
+    state.started = true;
+    startRound(1);
+  });
+
+  document.getElementById("btnSpeed").addEventListener("click", (e) => {
+    state.speed = state.speed === 1.0 ? 1.5 : state.speed === 1.5 ? 2.0 : 1.0;
+    e.target.textContent = state.speed.toFixed(1) + "x";
+  });
+
+  document.getElementById("btnGuide").addEventListener("click", () => {
+    document.getElementById("guideModal").classList.remove("hidden");
+  });
+
+  document.getElementById("btnCloseGuide").addEventListener("click", () => {
+    document.getElementById("guideModal").classList.add("hidden");
+  });
+
+  document.getElementById("cmdDraw").addEventListener("click", drawLottery);
+  document.getElementById("cmdReset").addEventListener("click", resetGrade);
+  document.getElementById("cmdUpgrade").addEventListener("click", upgradeUnit);
+  document.getElementById("cmdMerge").addEventListener("click", mergeSameGrade);
+  document.getElementById("cmdCombo").addEventListener("click", hiddenCombo);
+  document.getElementById("cmdUlt1").addEventListener("click", () => useUltimate(1));
+  document.getElementById("cmdUlt2").addEventListener("click", () => useUltimate(2));
+  document.getElementById("cmdUlt3").addEventListener("click", () => useUltimate(3));
+  document.getElementById("btnSell").addEventListener("click", sellSelected);
+
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    });
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - state.lastTime) / 1000);
+    state.lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
